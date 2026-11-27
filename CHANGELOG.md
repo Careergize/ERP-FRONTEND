@@ -132,3 +132,51 @@ Added visible Edit/Delete buttons beside existing ledgers at the top of Finance 
 Prepared three independent repository boundaries, explicit cross-repository
 preservation checks and a separate static fictional Finance demo. Operational
 production Preview remains restricted; hosting-level demo protection is required.
+### 25 November 2026 - Receipt posting feedback
+
+Posting Queue now shows errors beside each receipt and validates missing or invalid total costs when Retry posting is clicked.
+
+### 25 November 2026 - Voucher ledger dropdown
+
+Customer/Supplier in Create voucher now searches existing Finance ledgers by name
+and group using the shared dropdown.
+
+### 25 November 2026 - Simplified voucher form
+
+Removed Voucher type from Create voucher. Manual vouchers use the standard type
+for the selected voucher category.
+
+### 25 November 2026 - Payments to all ledger types
+
+Payment vouchers list existing customer, supplier and general ledgers and post to
+the selected ledger. Supplier bill allocations remain available.
+
+### 25 November 2026 - AccountERP gateway, workflows and MIS
+
+Added a Tally-style blue/white workspace with function-key navigation and removed
+green AccountERP button backgrounds. Added book separation, returns/notes,
+cost centres/budgets, ageing/interest, tracked inventory/godowns/batches/serials,
+FIFO/average valuation, order/receipt/delivery/landed-cost workflows, supplier
+quotations/tax IDs/purchase tracking, and financial/MIS reports with drill-down.
+Local checks passed; hosted deployment and full TallyPrime parity remain pending.
+
+### 25 November 2026 - Complete report directory and precise drill-down
+
+Reports & MIS now lists all 39 requested reports in five categories, with separate
+profit and cash-flow analysis views, dashboard indicators, opening/running/closing
+ledger balances, and links to the contributing vouchers and stock/order records.
+
+
+
+2026-11-26: Added inventory Edit/Delete controls for stock masters, products, price lists and unfulfilled orders, and Edit/Delete for ERP Units, with reference and company-scope protection.
+
+
+2026-11-26: Sales tab now contains a simple nine-field Sales Order form saved to AccountERP stock orders through /accounting/sales-orders/. The duplicate saved-order table was removed at user request; users review orders in AccountERP. Order entry creates demand only, without stock or revenue postings. Existing invoice/dispatch accounting remains separate. Backend tests verify shared visibility, permissions, duplicate rejection and no financial posting on order creation.
+
+2026-11-26: Simplified the main Sales tab to order entry only. Removed invoice snapshot status messages, refresh controls, invoice filters, source selection and duplicate dashboard/report content from that route; invoice review stays in AccountERP. Existing return/credit-note subroutes retain their separate preview workflows.
+
+2026-11-26: Sales order item options include ERP finished goods alongside AccountERP stock products. Selecting an unlinked ERP item creates a source-linked AccountERP product/unit only when saving the order; no quantity, cost layer, stock movement or journal is copied. Linked source identities are reused and unit mismatches are rejected.
+
+2026-11-26: New Purchase Order now reuses the nine-field AccountERP order form, selecting canonical supplier ledgers and inventory items. /accounting/purchase-orders/ saves the same StockOrder(kind=purchase) records displayed in AccountERP. Existing ERP purchase-order permissions are enforced. Orders create demand only, with receipts and bills separate. Existing legacy POs and GRN detail routes are retained; new shared orders appear in the Purchase Orders list. No historic order migration or duplicate financial posting occurs.
+
+2026-11-26: Changed NAVAPACK ERP accounting header and blue accents to the existing Navapack green theme, including pale backgrounds, navigation, focus borders and voucher type labels.

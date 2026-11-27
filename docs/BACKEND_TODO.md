@@ -1,5 +1,21 @@
 # Backend Integration TODO
 
+## AccountERP release gates — 25 November 2026
+
+Adjacent Django implements the company, return, planning, stock, purchase and MIS
+APIs and migrations through accounting 0019. The local schema is current. Deploy
+the matching backend and frontend together, allow `X-Accounting-Company` in CORS,
+and verify company isolation on the target database. PostgreSQL configuration is
+available via DB_ENGINE/DB_*; concurrency/load testing is still pending. Existing
+ERP physical stock needs explicit reconciliation before new tracked-stock use.
+Statutory tax jurisdiction is awaiting the user's choice (Uganda, India or both).
+No claim of full TallyPrime compatibility, payroll, statutory portal integration,
+bank reconciliation or connected banking is made by these UI/API changes.
+
+Payment ledger support (25 November 2026): adjacent Django commands now accept
+`ledgerAccount` for a general-ledger Payment, mutually exclusive with `party`.
+Deploy backend and frontend together; remote persistence remains unverified.
+
 ## Finance UI preview boundary — 6 November 2026
 
 Batch 1 Dashboard uses an isolated typed in-memory read service. No new Django/Frappe endpoints are implemented or expected by the preview. Future module contracts, native identity/company authorization and permissions require separate approval. Demo state must never become an API fallback or a source of financial postings. See [preview scope](finance-ui-preview.md).

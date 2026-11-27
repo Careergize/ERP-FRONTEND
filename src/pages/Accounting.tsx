@@ -11,16 +11,26 @@ import { financeErrorMessage as msg } from '@/lib/financeApiErrors';
 import { FinanceAnalysisHome } from './FinanceAnalysisHome';
 import { FinanceAnalysis } from './FinanceAnalysis';
 import { Card } from '@/components/ui/Card';
+import { SearchSelect } from '@/components/ui/SearchSelect';
 import { CustomerProfitability, UninvoicedOrders, type CustomerProfit, type OrderCommitments } from './FinanceInsights';
-import { BookOpen, ChartNoAxesCombined, CircleDollarSign, Clock3, FileText, Layers, Plus, RefreshCw, Settings2, Wallet } from 'lucide-react';
+import { BookOpen, ChartNoAxesCombined, CircleDollarSign, Clock3, FileText, Layers, RefreshCw, Settings2, Wallet } from 'lucide-react';
 import { FinanceMasters, type FinanceMasterData } from './FinanceMasters';
+import { AccountingGateway, AccountingCompanies, AccountingPlanning, AccountingOutstanding, AccountingReturns, type CompanyChoice } from './FinanceComplete';
+import { accountingCompany, selectAccountingCompany } from '@/lib/accountingCompany';
 import './finance.css';
+import './finance-gold.css';
+import { FinanceVoucherEntry } from './FinanceVoucherEntry';
+import { FinanceBanking } from './FinanceBanking';
+import { FinanceMIS } from './FinanceMIS';
+import { FinancePurchases } from './FinancePurchases';
+import { FinanceStockWorkspace } from './FinanceStockWorkspace';
+import { FinanceGoldBalance } from './FinanceGoldBalance';
 
 type Row = Record<string, unknown>;
 type Account = { code: string; name: string; kind: string; cash: boolean; control: boolean; pnl_section?: string; group_id?: number | null };
 type Party = { id: number; name: string; kind: string; group_id?: number | null };
-type Book = { company: string; currency: string; startDate: string; fiscalMonth: number; closedThrough: string; valuation: string };
-type Bootstrap = FinanceMasterData & { book: Book | null; accounts: Account[]; parties: Party[]; canWrite: boolean; canConfigure: boolean; supportsManualCashSales?: boolean; supportsPaidPurchases?: boolean; purchaseMethods?: { value: string; label: string }[]; receiptModes?: { value: string; label: string }[] };
+type Book = { id?:number; company: string; currency: string; startDate: string; fiscalMonth: number; closedThrough: string; valuation: string };
+type Bootstrap = FinanceMasterData & { book: Book | null; accounts: Account[]; parties: Party[]; canWrite: boolean; canConfigure: boolean; costCentres?:{id:number;name:string;category_id:number}[]; supportsManualCashSales?: boolean; supportsPaidPurchases?: boolean; purchaseMethods?: { value: string; label: string }[]; receiptModes?: { value: string; label: string }[] };
 type Doc = { id: number; number: string; date: string; kind: string; party: number | null; currency: string; outstanding: string | null; reversed: boolean; items: { id: number; description: string }[] };
 type ReceiptInvoice = Pick<Doc, 'id' | 'number' | 'date' | 'currency' | 'outstanding' | 'items'> & { total?: string; paid?: string; paymentType?: string };
 type CashFlowEntry = {document:number;line:number|null;date:string;voucher:string;kind:string;party:string;notes:string;direction:string;amount:string};
@@ -38,7 +48,7 @@ const receiptModeHelp: Record<string,string> = {
 
 const voucherCategories = [
   ['receipt', 'Receipt (customer receipt)'],
-  ['payment', 'Payment (supplier payment)'],
+  ['payment', 'Payment'],
   ['invoice', 'Sales (sales invoice)'],
   ['bill', 'Purchase (supplier bill)'],
   ['expense', 'Expense'],
@@ -46,6 +56,7 @@ const voucherCategories = [
   ['journal', 'Journal entry'],
   ['opening', 'Opening balances'],
   ['reverse', 'Reverse voucher'],
+  ['credit-note','Credit Note'],['debit-note','Debit Note'],['stock-journal','Stock Journal'],['physical','Physical Stock'],['delivery','Delivery Note'],['receipt-note','Receipt Note'],['sale-order','Sales Order'],['purchase-order','Purchase Order'],
 ];
 
 const input = 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm';
@@ -188,6 +199,10 @@ export function AccountingPage() {
   const { finishedProducts, finishedMovements, finishedLoading, finishedError, reloadFinished,
     rawMaterials, rawLoading, rawError, reloadRaw } = useInventory();
   const [boot,setBoot]=useState<Bootstrap|null>(null), [report,setReport]=useState<Report|null>(null), [queue,setQueue]=useState<Queue[]>([]);
+  const [showPeriod,setShowPeriod]=useState(false);
+  const [goTo,setGoTo]=useState(false),[goSearch,setGoSearch]=useState('');
+  const [company,setCompany]=useState(accountingCompany);
+  const [companies,setCompanies]=useState<CompanyChoice[]>([]);
   const [tab,setTab]=useState('Overview'), [error,setError]=useState(''), [notice,setNotice]=useState(''), [busy,setBusy]=useState(false);
   const [start,setStart]=useState(today().slice(0,7)+'-01'), [end,setEnd]=useState(today()), [party,setParty]=useState(''), [ledgerAccount,setLedgerAccount]=useState('');
   const [analysisView,setAnalysisView]=useState('home');
@@ -215,6 +230,8 @@ export function AccountingPage() {
     : [];
   const [openLines,setOpenLines]=useState([{account:'1100',debit:'',credit:'',party:''},{account:'3100',debit:'',credit:'',party:''}]);
   const [setup,setSetup]=useState({company:'',currency:'',startDate:today(),fiscalMonth:'1'});
+  const [ledgerSearch,setLedgerSearch]=useState<{kind:string;value:string}|null>(null);
+  const [queueErrors,setQueueErrors]=useState<Record<string,string>>({});
   const [queueInputs,setQueueInputs]=useState<Record<string,{value:string;fx:string;party:string}>>({});
   const [purchases,setPurchases]=useState<Purchase[]>([]),[selectedPurchase,setSelectedPurchase]=useState(''),[billQty,setBillQty]=useState<Record<string,string>>({});
   const [billTaxes,setBillTaxes]=useState<Record<string,string>>({});
@@ -222,20 +239,29 @@ export function AccountingPage() {
   const update=(k:string,v:string)=>setFields(p=>({...p,[k]:v}));
   const load=useCallback(async()=>{
     const seq=++sequence.current;setError('');setReport(null);
+    selectAccountingCompany(company);
     try {
       const b=(await api.get<Bootstrap>('/accounting/setup/')).data; if(seq!==sequence.current)return;setBoot(b);
       if (b.book) {
-        const [r,q,p]=await Promise.all([api.get<Report>('/accounting/reports/',{params:{start,end,party,account:ledgerAccount}}),api.get<Queue[]>('/accounting/posting-queue/'),api.get<Purchase[]>('/accounting/purchase-bills/')]);
+        const cs=await api.get<CompanyChoice[]>('/accounting/companies/');if(seq!==sequence.current)return;setCompanies(cs.data);
+        const [r,q,p]=await Promise.all([api.get<Report>('/accounting/reports/',{params:{start,end,party,account:ledgerAccount}}),api.get<Queue[]>('/accounting/posting-queue/'),company===1?api.get<Purchase[]>('/accounting/purchase-bills/'):Promise.resolve({data:[] as Purchase[]})]);
         if(seq!==sequence.current)return;setReport(r.data);setQueue(q.data);setPurchases(p.data);
       }
     } catch(e) {if(seq===sequence.current)setError(msg(e));}
-  },[start,end,party,ledgerAccount]);
+  },[start,end,party,ledgerAccount,company]);
   useEffect(()=>{void load();},[load]);
   const run=async(action:()=>Promise<unknown>,success:string)=>{
     if(busy)return false;setBusy(true);setError('');setNotice('');
     try {await action();setNotice(success);await load();return true;}catch(e){setError(msg(e));return false;}finally{setBusy(false);}
   };
-  const changeKind=(value:string)=>{setAddingSupplier(false);setSupplierName('');setReceiptMode('advance');setKind(value);setFields(p=>({...p,voucherType:'',...(['journal','opening','transfer'].includes(value)?{currency:'',fx:'1'}:{})}));setCommand('');setAllocations([]);setNotice('');};
+  const switchCompany=(id:number)=>{if(busy||id===company)return;sequence.current++;selectAccountingCompany(id);setCompany(id);setBoot(null);setReport(null);setParty('');setLedgerAccount('');setFields({date:today(),fx:'1',currency:'',number:'',notes:'',cashClass:'operating'});setAllocations([]);setLedgerSearch(null);setCommand('');setQueueInputs({});setQueueErrors({});setTab('Overview');};
+  const openSection=(value:string,reportName?:string)=>{setTab(value);if(reportName)setReportType(reportName);};
+  const openVoucher=(value:string)=>{changeKind(value);setTab('Transactions');};
+  useEffect(()=>{
+    const handler=(event:KeyboardEvent)=>{if(event.defaultPrevented)return;if(event.altKey&&event.key.toLowerCase()==='g'){event.preventDefault();setGoTo(true);return;}const alternate:Record<string,string>=event.altKey&&!event.ctrlKey?{F5:'debit-note',F6:'credit-note',F7:'stock-journal',F8:'delivery',F9:'receipt-note'}:event.ctrlKey&&!event.altKey?{F7:'physical',F8:'sale-order',F9:'purchase-order'}:{};if(alternate[event.key]&&boot?.book&&!busy&&boot.canWrite){event.preventDefault();openVoucher(alternate[event.key]);return;}if(event.altKey||event.ctrlKey||event.metaKey)return;if(event.key==='F2'){event.preventDefault();if(tab==='Transactions'){document.querySelector<HTMLInputElement>('[aria-label="Voucher date"]')?.focus();return;}setShowPeriod(true);setTimeout(()=>document.querySelector<HTMLInputElement>('.finance-period input[type=date]')?.focus(),0);return;}if(event.key==='F3'){event.preventDefault();setTab('Companies');return;}if(event.key==='Escape'&&goTo){setGoTo(false);return;}const map:Record<string,string>={F4:'transfer',F5:'payment',F6:'receipt',F7:'journal',F8:'invoice',F9:'bill'};if(map[event.key]&&boot?.book&&!busy&&boot.canWrite){event.preventDefault();openVoucher(map[event.key]);}if(event.key==='Escape'&&!(event.target instanceof HTMLInputElement)&&!(event.target instanceof HTMLSelectElement)){setTab('Overview');}};
+    window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);
+  },[boot?.book,busy,goTo,tab]);
+  const changeKind=(value:string)=>{setAddingSupplier(false);setSupplierName('');setReceiptMode('advance');setKind(value);setFields(p=>({...p,ledgerAccount:'',voucherType:'',...(['journal','opening','transfer'].includes(value)?{currency:'',fx:'1'}:{})}));setCommand('');setAllocations([]);setNotice('');};
   const saveSupplier = async () => {
     const name = supplierName.trim();
     if (!name) return;
@@ -255,8 +281,10 @@ export function AccountingPage() {
   const cashSale = boot?.supportsManualCashSales && kind === 'invoice' && salePayment === 'cash';
   const paidPurchase = boot?.supportsPaidPurchases && kind === 'bill' && purchasePayment === 'cash';
   const voucherDate = kind === 'opening' ? boot?.book?.startDate : fields.date;
-  const partyChoices=boot?.parties.filter(p=>p.kind===(['invoice','receipt'].includes(kind)?'customer':'supplier'))??[];
+  const partyChoices=boot?.parties.filter(p=>kind==='payment'||p.kind===(['invoice','receipt'].includes(kind)?'customer':'supplier'))??[];
   const voucherParty=partyChoices.some(p=>String(p.id)===fields.party)?fields.party:'';
+  const paymentParty=partyChoices.find(p=>String(p.id)===voucherParty);
+  const paymentAccount=kind==='payment'?boot?.accounts.find(a=>a.code===fields.ledgerAccount):undefined;
   const voucherCurrency=fields.currency || boot?.book?.currency;
   const hasReceiptModes=kind==='receipt'&&!!boot?.receiptModes?.length;
   const againstReceipt=hasReceiptModes&&receiptMode==='against-ref';
@@ -280,6 +308,7 @@ export function AccountingPage() {
   const submit=async(e:FormEvent)=>{
     e.preventDefault();
     if(kind==='bill' && addingSupplier)return;
+    if(['invoice','bill','receipt','payment'].includes(kind)&&!voucherParty&&!(kind==='payment'&&fields.ledgerAccount)&&(!cashSale||(ledgerSearch?.kind===kind&&!!ledgerSearch.value.trim()))){setError('Select an existing ledger from the dropdown.');return;}
     if(againstReceipt&&(!allocations.length||allocations.some(line=>!allocatableInvoices.some(invoice=>String(invoice.id)===line.bill)))) {
       setError('Select an outstanding invoice for each Against Ref allocation.');
       return;
@@ -293,7 +322,7 @@ export function AccountingPage() {
       return;
     }
     const id=command || crypto.randomUUID();setCommand(id);
-    const p:Row={...fields,date:voucherDate,voucherType:fields.voucherType?Number(fields.voucherType):undefined,costCategory:fields.costCategory?Number(fields.costCategory):undefined,customer:['expense','bill'].includes(kind)&&fields.customer?Number(fields.customer):undefined,commandId:id,kind,currency:fields.currency || boot?.book?.currency,party:voucherParty?Number(voucherParty):undefined};
+    const p:Row={...fields,costCentre:fields.costCentre?Number(fields.costCentre):undefined,annualInterestRate:fields.annualInterestRate||'0',ledgerAccount:kind==='payment'?fields.ledgerAccount:undefined,date:voucherDate,voucherType:undefined,costCategory:fields.costCategory?Number(fields.costCategory):undefined,customer:['expense','bill'].includes(kind)&&fields.customer?Number(fields.customer):undefined,commandId:id,kind,currency:fields.currency || boot?.book?.currency,party:voucherParty?Number(voucherParty):undefined};
     if(kind==='invoice'&&boot?.supportsManualCashSales)p.salePayment=salePayment;
     if(kind==='bill'&&boot?.supportsPaidPurchases)p.purchasePayment=purchasePayment;
     if(cashSale)p.cashAccount=saleCashAccount;
@@ -319,7 +348,7 @@ export function AccountingPage() {
   const label=(name:string,key:string,type='text',required=true)=><label className="text-sm" key={key}>{name}<input className={input} type={type} required={required} value={fields[key]??''} step={type==='number'?'any':undefined} onChange={e=>update(key,e.target.value)} /></label>;
   const accountSelect=(name:string,key:string,choices:Account[])=><label className="text-sm">{name}<select className={input} required value={fields[key]} onChange={e=>update(key,e.target.value)}><option value="">Select account</option>{choices.map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label>;
   const cash=boot?.accounts.filter(a=>a.cash)??[];
-  const expenseAccounts=boot?.accounts.filter(a=>(!a.control&&!a.cash&&['asset','expense'].includes(a.kind))||(kind==='bill'&&a.code==='2300'))??[];
+  const expenseAccounts=boot?.accounts.filter(a=>(!a.control&&!a.cash&&['asset','expense'].includes(a.kind))||(kind==='bill'&&a.code.split(':').at(-1)==='2300'))??[];
   let reportRows:Row[]=[];
   if(report){
     const maps:Record<string,Row[]>={'Group Summary':report.groupSummary??[],'Party Group Summary':report.partyGroupSummary??[],'Cost Category Summary':report.costCategorySummary??[],'Profit & Loss':report.profitLoss.accounts,'Balance Sheet':report.balanceSheet.accounts,'Trial Balance':report.trialBalance,'Cash Flow':Object.entries(report.cashFlow).map(([category,net])=>({category,net})),'Customer Ledger':report.partyBalances.filter(r=>r.kind==='customer'),'Supplier Ledger':report.partyBalances.filter(r=>r.kind==='supplier'),'Sales Report':report.transactions.filter(r=>r.kind==='invoice'),'Purchase Report':report.transactions.filter(r=>r.kind==='bill'),'Expense Report':report.transactions.filter(r=>r.kind==='expense'),'Cash & Bank':report.cashBank,'Inventory Valuation':report.inventory};
@@ -327,17 +356,21 @@ export function AccountingPage() {
     if(reportType==='Cash Flow')reportRows=report.cashFlowDetails??reportRows;
     if(search)reportRows=reportRows.filter(r=>Object.values(r).some(v=>String(v??'').toLowerCase().includes(search.toLowerCase())));
   }
-  return <div id="finance-workspace" className="finance-workspace space-y-5">
-    <header className="finance-hero"><div><span className="finance-eyebrow">NAVAPACK / FINANCE</span><h1>AccountERP</h1><p>{boot?.book ? `${boot.book.company} · ${boot.book.currency} reporting currency` : 'Your financial operations, connected.'}</p></div><div className="finance-hero-actions"><span className="finance-book-status"><span/> {boot?.book?'Accounting book active':'Awaiting setup'}</span>{boot?.book&&<button className="finance-primary" disabled={!boot.canWrite||busy} onClick={()=>{changeKind('receipt');setTab('Transactions');}}><Plus size={17}/> New voucher</button>}</div></header>
+  return <div id="finance-workspace" className="finance-workspace finance-gold space-y-5" data-screen={tab} data-period-shown={showPeriod}>
+    <header className="gold-topbar"><div className="gold-brand"><strong>NAVAPACK ERP</strong><span>NAVAPACK ACCOUNTING</span></div><div className="gold-company-switch"><label htmlFor="accounting-company">Company</label><select id="accounting-company" disabled={busy} value={company} onChange={e=>switchCompany(Number(e.target.value))}>{companies.length?companies.map(c=><option key={c.id} value={c.id}>{c.company}</option>):<option value={company}>{boot?.book?.company??'Loading company…'}</option>}</select></div><button onClick={()=>setTab('Companies')}>K: Company</button><button onClick={()=>setTab('Masters')}>Y: Data</button><button onClick={()=>setGoTo(true)}>G: Go To</button><button disabled={!report||!reportRows.length} onClick={()=>exportCsv(reportType,reportRows)}>E: Export</button><button onClick={()=>window.print()}>P: Print</button></header>
+    <div className="gold-titlebar"><span>{tab==='Overview'?'Gateway of AccountERP':tab==='Transactions'?'Accounting Voucher Creation':tab}</span><span>{boot?.book?.company} · {boot?.book?.currency}</span></div>
+    {boot?.book&&<aside className="gold-functions" aria-label="Voucher shortcuts"><button onClick={()=>{if(tab==='Transactions'){document.querySelector<HTMLInputElement>('[aria-label="Voucher date"]')?.focus();return;}setShowPeriod(v=>!v);setTimeout(()=>document.querySelector<HTMLInputElement>('.finance-period input[type=date]')?.focus(),0);}}><kbd>F2</kbd>{tab==='Transactions'?'Date':'Period'}</button><button onClick={()=>setTab('Companies')}><kbd>F3</kbd>Company</button>{[['F4','Contra','transfer'],['F5','Payment','payment'],['F6','Receipt','receipt'],['F7','Journal','journal'],['F8','Sales','invoice'],['F9','Purchase','bill']].map(([key,name,value])=><button key={key} disabled={busy||!boot.canWrite} onClick={()=>openVoucher(value)}><kbd>{key}</kbd>{name}</button>)}<button disabled={busy} onClick={()=>openVoucher('credit-note')}><kbd>Alt+F6</kbd>Credit Note</button><button disabled={busy} onClick={()=>openVoucher('debit-note')}><kbd>Alt+F5</kbd>Debit Note</button>{tab==='Transactions'&&<button onClick={()=>document.querySelector<HTMLSelectElement>('[aria-label="Voucher category"]')?.focus()}><kbd>F10</kbd>Other vouchers</button>}{tab==='Transactions'&&['invoice','bill','receipt','payment'].includes(kind)&&<button onClick={()=>document.querySelector<HTMLButtonElement>('.gold-voucher-modebar button')?.click()}><kbd>Ctrl+H</kbd>Change Mode</button>}<button onClick={()=>setTab('Masters')}><kbd>M</kbd>Masters</button><button onClick={()=>setTab('Outstanding')}><kbd>O</kbd>Outstanding</button><button onClick={()=>setTab('Overview')}><kbd>Esc</kbd>Gateway</button></aside>}
+
+    {goTo&&<div className="gold-go-to" role="dialog" aria-label="Go To" aria-modal="true"><div><h2>Go To</h2><input autoFocus aria-label="Find reports and vouchers" value={goSearch} onChange={e=>setGoSearch(e.target.value)}/>{[['Gateway','Overview'],['Vouchers','Transactions'],['Masters','Masters'],['Companies','Companies'],['Financial reports & MIS','MIS'],['Purchase & suppliers','Purchases'],['Inventory management','Stock workspace'],['Balance Sheet','Reports','Balance Sheet'],['Profit & Loss','Reports','Profit & Loss'],['Outstanding & interest','Outstanding'],['Cost centres & budgets','Planning'],['Debit / Credit notes','Returns'],['Ledger','Ledgers'],['Create Master','Masters'],['Banking & cash','Banking'],['Day Book','Analysis']].filter(([name])=>name.toLowerCase().includes(goSearch.toLowerCase())).map(([name,value,r])=><button key={name} onClick={()=>{setGoTo(false);setGoSearch('');openSection(value,r);}}>{name}</button>)}<button onClick={()=>setGoTo(false)}>Close</button></div></div>}
     {error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}{notice&&<p role="status" className="rounded-lg bg-green-50 p-3 text-green-800">{notice}</p>}
     {!boot&&!error&&<p role="status">Loading accounting…</p>}
     {boot&&!boot.book&&<Card><h2 className="font-semibold">Accounting setup</h2><p className="mt-2 text-sm">Choose the reporting currency and reconciled opening date. These settings are fixed after activation. No old transactions are imported automatically.</p>{boot.canConfigure?<form className="mt-4 space-y-4" onSubmit={e=>{e.preventDefault();void run(()=>api.post('/accounting/setup/',{...setup,fiscalMonth:Number(setup.fiscalMonth),valuation:'weighted-average'}),'Accounting book configured. Enter reconciled opening balances.');}}><fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">{[['Company','company','text'],['Reporting currency (e.g. UGX)','currency','text'],['Accounting cutover date','startDate','date'],['Fiscal year starts in month (1–12)','fiscalMonth','number']].map(([n,k,t])=><label className="text-sm" key={k}>{n}<input required className={input} type={t} min={k==='fiscalMonth'?1:undefined} max={k==='fiscalMonth'?12:undefined} value={setup[k as keyof typeof setup]} onChange={e=>setSetup({...setup,[k]:k==='currency'?e.target.value.toUpperCase():e.target.value})} /></label>)}</fieldset><button disabled={busy} className={button}>Activate accounting book</button></form>:<p className="mt-3">An Admin must configure the book.</p>}</Card>}
     {boot?.book&&<>
       <nav className="finance-navigation" aria-label="Accounting sections">{[
-        ['Overview','Dashboard',ChartNoAxesCombined],['Connections','Connected modules',Layers],['Analysis','Day book',Layers],['Transactions','Vouchers',FileText],
+        ['Overview','Gateway',ChartNoAxesCombined],['Connections','Connected modules',Layers],['Analysis','Day book',Layers],['Transactions','Vouchers',FileText],
         ['Profitability','Customer profit',CircleDollarSign],['Orders','Uninvoiced orders',Clock3],['Ledgers','Ledgers',BookOpen],
-        ['Reports','Reports',ChartNoAxesCombined],['Apply Advances','Advances',Wallet],['Purchase Bills','Supplier bills',FileText],
-        ['Inventory','Valuation',Layers],['Posting Queue','Posting queue',Clock3],['Masters','Masters',BookOpen],['Setup','Settings',Settings2]
+        ['Banking','Banking & cash',Wallet],['MIS','Reports & MIS',ChartNoAxesCombined],['Reports','Statements',ChartNoAxesCombined],['Purchases','Purchase & suppliers',FileText],['Apply Advances','Advances',Wallet],['Purchase Bills','Supplier bills',FileText],
+        ['Stock workspace','Inventory',Layers],['Inventory','Valuation',Layers],['Posting Queue','Posting queue',Clock3],['Masters','Masters',BookOpen],['Companies','Companies',BookOpen],['Returns','Debit / Credit notes',FileText],['Planning','Cost centres & budgets',Layers],['Outstanding','Outstanding & interest',Clock3],['Setup','Settings',Settings2]
       ].map(([key,label,Icon])=>{const SectionIcon=Icon as typeof Wallet;const value=String(key);return <button key={value} aria-current={tab===value?'page':undefined} onClick={()=>{setTab(value);if(value==='Analysis')setAnalysisView('registers');if(value==='Transactions'&&!voucherCategories.some(([category])=>category===kind))changeKind('receipt');setCommand('');}}><SectionIcon size={16}/>{String(label)}{value==='Posting Queue'&&queue.length>0&&<span className="finance-count">{queue.length}</span>}</button>;})}</nav>
       <Card className="finance-period"><div className="finance-filter-row"><label className="text-sm">From<input className={input} type="date" value={start} onChange={e=>setStart(e.target.value)} /></label><label className="text-sm">Through<input className={input} type="date" value={end} onChange={e=>setEnd(e.target.value)} /></label><label className="text-sm">Month<input className={input} type="month" onChange={e=>periods('month',e.target.value)} /></label><label className="text-sm">Fiscal year starting<input className={input} type="number" min="1900" max="9998" placeholder="Year" onChange={e=>periods('year',e.target.value)} /></label><button className={button} disabled={busy} onClick={()=>void load()}><RefreshCw size={14}/> Refresh</button></div><p className="mt-3 text-xs text-gray-500">Statements use posted records in {boot.book.currency}. Ledgers include the opening balance before the selected range. {boot.book.closedThrough&&`Closed through ${formatDisplayDate(boot.book.closedThrough)}.`}</p></Card>
       {!!queue.length&&<div className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -352,11 +385,21 @@ export function AccountingPage() {
       {tab==='Analysis'&&report&&<><nav className="flex flex-wrap gap-3" aria-label="Analysis views">{[['home','Analysis home'],['registers','Day book & registers'],['cash-flow','Cash Flow']].map(([value,label])=><button className={button+(analysisView===value?' bg-navy text-white':'')} key={value} aria-pressed={analysisView===value} onClick={()=>setAnalysisView(value)}>{label}</button>)}</nav>{analysisView==='home'?<FinanceAnalysisHome report={report} start={start} end={end} onReport={name=>{setReportType(name);setSearch('');setTab('Reports');}} onAccount={code=>{setLedgerAccount(code);setParty('');setTab('Ledgers');}} />:analysisView==='cash-flow'?<CashFlowView report={report} start={start} end={end}/>:<FinanceAnalysis asOf={end} voucherTypes={boot.voucherTypes??[]} onAccount={code=>{setLedgerAccount(code);setParty('');setTab('Ledgers');}} documents={report.documents} parties={boot.parties} currency={report.currency} onCreate={value=>{changeKind(value);setTab('Transactions');}} onLedger={value=>{setParty(value);setLedgerAccount('');setTab('Ledgers');}} onExport={rows=>exportCsv('voucher-register',rows)} />}</>}
 
       {tab==='Connections'&&<AccountERPConnections pending={queue.length} onSection={setTab}/> }
-      {tab==='Overview'&&report&&<FinanceAnalysisHome report={report} start={start} end={end} onReport={name=>{setReportType(name);setSearch('');setTab('Reports');}} onAccount={code=>{setLedgerAccount(code);setParty('');setTab('Ledgers');}} />}
+      {tab==='Overview'&&<AccountingGateway company={boot.book.company} currency={boot.book.currency} start={start} end={end} onOpen={openSection} onVoucher={openVoucher}/>}
+      {tab==='Companies'&&<AccountingCompanies key={company} companies={companies} onSelect={switchCompany} onReload={async()=>setCompanies((await api.get<CompanyChoice[]>('/accounting/companies/')).data)} canConfigure={boot.canConfigure}/>}
+      {tab==='Banking'&&<FinanceBanking key={company} company={company} asOf={end} accounts={boot.accounts} parties={boot.parties} canWrite={boot.canWrite} canConfigure={boot.canConfigure} onOpen={setTab} onChanged={()=>void load()}/>}
+      {tab==='MIS'&&<FinanceMIS key={company} company={company} start={start} end={end} canConfigure={boot.canConfigure} onOpen={setTab}/>}
+      {tab==='Purchases'&&<FinancePurchases key={company} company={company} start={start} end={end} canWrite={boot.canWrite} canConfigure={boot.canConfigure} onOpen={value=>{if(value==='Transactions')changeKind('payment');setTab(value);}} onSaved={()=>void load()}/>}
+      {tab==='Stock workspace'&&<FinanceStockWorkspace key={company} company={company} parties={boot.parties} canWrite={boot.canWrite} asOf={end}/>}
+      {tab==='Planning'&&<AccountingPlanning key={company} company={company} accounts={boot.accounts} categories={boot.costCategories??[]} canWrite={boot.canWrite} start={start} end={end} onChanged={()=>void load()}/>}
+      {tab==='Outstanding'&&<AccountingOutstanding company={company} asOf={end}/>}
+      {tab==='Returns'&&<AccountingReturns key={company} company={company} canWrite={boot.canWrite} onPosted={()=>void load()}/>}
+
       {tab==='Profitability'&&report&&<CustomerProfitability data={report.customerProfit} costs={report.assignableCosts??[]} parties={boot.parties} currency={report.currency} canWrite={boot.canWrite} busy={busy} onLedger={value=>{setParty(value);setLedgerAccount('');setTab('Ledgers');}} onExport={rows=>exportCsv('customer-profit',rows)} onAssign={async values=>{const id=command||crypto.randomUUID();setCommand(id);return run(async()=>{await api.post('/accounting/commands/',{...values,kind:'assign-cost',customer:Number(values.customer),sourceLine:Number(values.sourceLine),currency:report.currency,fx:'1',commandId:id});setCommand('');},'Cost assigned. Customer profitability updated.');}}/>}
-      {tab==='Masters'&&<FinanceMasters data={boot} accounts={boot.accounts} parties={boot.parties} canWrite={boot.canWrite} canConfigure={boot.canConfigure} busy={busy} onSave={async(kind,payload)=>run(()=>api.post('/accounting/masters/'+kind+'/',payload),'Accounting master saved.')} onImport={()=>void run(()=>api.post('/accounting/import-parties/'),'Canonical parties linked to accounting.')} />}
+      {tab==='Masters'&&<FinanceMasters key={company} data={boot} accounts={boot.accounts} parties={boot.parties} canWrite={boot.canWrite} canConfigure={boot.canConfigure} busy={busy} onSave={async(kind,payload)=>run(()=>api.post('/accounting/masters/'+kind+'/',payload),'Accounting master saved.')} onImport={()=>void run(()=>api.post('/accounting/import-parties/'),'Canonical parties linked to accounting.')} />}
       {tab==='Orders'&&report&&<UninvoicedOrders data={report.orderCommitments} onExport={rows=>exportCsv('uninvoiced-orders',rows)}/>}
-      {tab==='Transactions'&&<>
+      {tab==='Transactions'&&!['expense','opening','reverse'].includes(kind)&&<FinanceVoucherEntry key={company} company={company} kind={kind} onKindChange={changeKind} onSaved={load} onBusy={setBusy} parentBusy={busy} canWrite={boot.canWrite} onMasters={()=>setTab('Masters')}/>}
+      {tab==='Transactions'&&['expense','opening','reverse'].includes(kind)&&<>
         <Card>
           <h2 className="font-semibold">Create voucher</h2>
           <p className="mt-2 text-xs text-gray-500">Use this form for manual vouchers. Existing operational invoices and receipts post through their source events. Enter purchase tax explicitly after confirming recoverability.</p>
@@ -377,7 +420,10 @@ export function AccountingPage() {
               <p className="text-xs text-gray-500">
                 {kind==='opening' ? 'Opening balances use the accounting cutover date.' : `Choose a date on or after ${boot.book.startDate} in an open accounting period.`}
               </p>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><label className="text-sm">Voucher type<select className={input} value={fields.voucherType??''} onChange={e=>update('voucherType',e.target.value)}><option value="">Standard {kind}</option>{(boot.voucherTypes??[]).filter(v=>v.base_kind===kind).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label><label className="text-sm">Cost category<select className={input} value={fields.costCategory??''} onChange={e=>update('costCategory',e.target.value)}><option value="">Uncategorised</option>{(boot.costCategories??[]).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{label(kind==='bill'?'Supplier invoice or receipt number':hasReceiptModes&&receiptMode==='new-ref'?'New receipt reference':'Document number','number')}<label className="text-sm">Currency<select className={input} disabled={['journal','opening','transfer'].includes(kind)} value={fields.currency} onChange={e=>{update('currency',e.target.value);update('fx',e.target.value?'':'1');setCommand('');}}><option value="">{boot.book.currency} · Reporting currency</option>{[...new Set([...(boot.currencies??[]).map(c=>c.code),...(report?.documents??[]).map(d=>d.currency),...(fields.currency?[fields.currency]:[])])].filter(c=>c!==boot.book?.currency).map(c=><option key={c} value={c}>{c} · {boot.currencies?.find(v=>v.code===c)?.name??c}</option>)}</select></label>{label('FX: reporting currency per 1 transaction currency','fx','number')}
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><label className="text-sm">Cost category<select className={input} value={fields.costCategory??''} onChange={e=>update('costCategory',e.target.value)}><option value="">Uncategorised</option>{(boot.costCategories??[]).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{label(kind==='bill'?'Supplier invoice or receipt number':hasReceiptModes&&receiptMode==='new-ref'?'New receipt reference':'Document number','number')}<label className="text-sm">Currency<select className={input} disabled={['journal','opening','transfer'].includes(kind)} value={fields.currency} onChange={e=>{update('currency',e.target.value);update('fx',e.target.value?'':'1');setCommand('');}}><option value="">{boot.book.currency} · Reporting currency</option>{[...new Set([...(boot.currencies??[]).map(c=>c.code),...(report?.documents??[]).map(d=>d.currency),...(fields.currency?[fields.currency]:[])])].filter(c=>c!==boot.book?.currency).map(c=><option key={c} value={c}>{c} · {boot.currencies?.find(v=>v.code===c)?.name??c}</option>)}</select></label>{label('FX: reporting currency per 1 transaction currency','fx','number')}
+          <label className="text-sm">Cost centre<select className={input} value={fields.costCentre??''} onChange={e=>{const centre=boot.costCentres?.find(c=>String(c.id)===e.target.value);update('costCentre',e.target.value);if(centre)update('costCategory',String(centre.category_id));}}><option value="">Unassigned</option>{boot.costCentres?.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          {kind==='invoice'&&label('Salesperson','salesperson','text',false)}
+          {['invoice','bill'].includes(kind)&&<>{label('Due date','dueDate','date',false)}{label('Agreed annual interest rate (%)','annualInterestRate','number',false)}</>}
           {hasReceiptModes&&<label className="text-sm">Receipt allocation
             <select className={input} value={receiptMode} onChange={e=>{
               setReceiptMode(e.target.value);
@@ -400,7 +446,15 @@ export function AccountingPage() {
               <option value="cash">Paid in full</option>
             </select>
           </label>}
-          {['invoice','bill','receipt','payment'].includes(kind)&&<label className="text-sm">{kind==='invoice'?'Customer ledger':kind==='receipt'?'Customer':'Supplier'}<select className={input} required={!cashSale} value={voucherParty} onChange={e=>{update('party',e.target.value);setAllocations([]);}}><option value="">{cashSale?'Walk-in customer':kind==='invoice'?(partyChoices.length?'Select customer ledger':'No customer ledgers in Finance Masters'):kind==='bill'?(partyChoices.length?'Select supplier ledger':'No supplier ledgers yet'):'Select party'}</option>{partyChoices.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>}
+          {['invoice','bill','receipt','payment'].includes(kind)&&<div className="text-sm">
+            <label htmlFor="voucher-party-ledger">{kind==='payment'?'Payment ledger':['invoice','receipt'].includes(kind)?'Customer ledger':'Supplier ledger'}</label>
+            <SearchSelect inputId="voucher-party-ledger" label={kind==='payment'?'Payment ledger':['invoice','receipt'].includes(kind)?'Customer ledger':'Supplier ledger'}
+              value={paymentAccount?.name??(voucherParty?partyChoices.find(p=>String(p.id)===voucherParty)?.name??'':ledgerSearch?.kind===kind?ledgerSearch.value:'')}
+              options={[...partyChoices.map(p=>({id:'party:'+p.id,name:p.name,detail:(p.kind==='customer'?'Customer':'Supplier')+' · '+(boot.groups?.find(g=>g.id===p.group_id)?.name??'')})),...(kind==='payment'?boot.accounts.map(a=>({id:'account:'+a.code,name:a.name,detail:a.code+' · '+(boot.groups?.find(g=>g.id===a.group_id)?.name??a.kind)})):[])]}
+              onChange={value=>{setLedgerSearch({kind,value});update('party','');update('ledgerAccount','');setAllocations([]);}}
+              onSelect={option=>{setLedgerSearch(null);update('party',option.id.startsWith('party:')?option.id.slice(6):'');update('ledgerAccount',option.id.startsWith('account:')?option.id.slice(8):'');setAllocations([]);}} />
+            <p className="mt-1 text-xs text-gray-500">{cashSale?'Select an existing ledger, or leave blank for a walk-in customer.':'Search and select an existing ledger from Finance Masters.'}</p>
+          </div>}
           {kind==='bill'&&<div className="text-sm">
             {addingSupplier ? <>
               <label className="block">New supplier name
@@ -476,7 +530,7 @@ export function AccountingPage() {
           {rawLoading&&<span className="block text-xs text-gray-500">Loading raw materials...</span>}
         </label>}
         {[['Item ID','item'],['Description','description'],['Quantity','quantity'],['Unit','unit'],['Price (net of tax)','price'],['Tax amount','tax']].filter(([,k])=>kind==='expense'||k!=='item').map(([n,k])=><label className="text-sm" key={k}>{kind==='bill'&&k==='description'?'Item or service':n}<input className={input} required={!['item','unit'].includes(k)} readOnly={k==='unit'&&(kind==='invoice'||(kind==='bill'&&!!i.item))} type={['quantity','price','tax'].includes(k)?'number':'text'} step="any" min="0" value={i[k as keyof Item]} onChange={e=>setItems(items.map((r,x)=>x===index?{...r,[k]:e.target.value}:r))} /></label>)}{kind!=='invoice'&&<label className="text-sm">Expense / asset category<select required className={input} value={i.account} onChange={e=>setItems(items.map((r,x)=>x===index?{...r,account:e.target.value}:r))}><option value="">Select ledger</option>{expenseAccounts.map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label>}</div><button type="button" className={button+' mt-3'} disabled={items.length===1} onClick={()=>setItems(items.filter((_,x)=>x!==index))}>Remove line</button></Card>)}<button type="button" className={button} onClick={()=>setItems([...items,emptyItem()])}>Add item line</button></div>}
-        {(kind==='payment'||(kind==='receipt'&&(!hasReceiptModes||againstReceipt)))&&<div className="space-y-3">
+        {((kind==='payment'&&paymentParty?.kind==='supplier')||(kind==='receipt'&&(!hasReceiptModes||againstReceipt)))&&<div className="space-y-3">
           <h3 className="font-semibold">{againstReceipt?'Outstanding customer invoices':'Allocate payment to bills / items'}</h3>
           {againstReceipt ? <>
             {!receiptLookupKey&&<p className="text-xs text-gray-500">Select a customer, voucher date and currency to see open invoices.</p>}
@@ -551,8 +605,8 @@ export function AccountingPage() {
           </div>)}
         </dl>}
         <Table rows={report.ledger}/><button className={button+' mt-3'} onClick={()=>exportCsv('ledger',report.ledger)}>Export ledger CSV</button><h3 className="mt-5 font-semibold">Party balances</h3><Table rows={report.partyBalances}/>{party && <PartyLedgerDetails report={report} party={party} />}</> : !error && <p role="status" className="text-sm text-gray-500">Loading ledger…</p>}</Card>}
-      {tab==='Reports'&&report&&<Card><div className="mb-4 flex flex-wrap items-end gap-3"><label className="text-sm">Report<select className={input} value={reportType} onChange={e=>setReportType(e.target.value)}>{['Profit & Loss','Group Summary','Party Group Summary','Cost Category Summary','Cash Flow','Balance Sheet','Trial Balance','Customer Ledger','Supplier Ledger','Sales Report','Purchase Report','Expense Report','Cash & Bank','Inventory Valuation'].map(r=><option key={r}>{r}</option>)}</select></label>{reportType!=='Profit & Loss'&&<button className={button} onClick={()=>exportCsv(reportType,reportRows)}>Export report CSV</button>}</div>{reportType==='Profit & Loss'&&<FinanceProfitLoss onDelete={boot.canWrite && !busy ? deleteVoucher : undefined} documents={report.documents} start={start} end={end} refreshToken={report}/>}{reportType==='Balance Sheet'&&<p className="mb-4">Assets {money(report.balanceSheet.assets)} · Liabilities {money(report.balanceSheet.liabilities)} · Equity {money(report.balanceSheet.equity)} · Accumulated earnings {money(report.balanceSheet.retainedEarnings)} · Difference {money(report.balanceSheet.difference)}</p>}{['Group Summary','Party Group Summary'].includes(reportType)&&<p className="mb-3 text-sm text-gray-500">Parent groups include descendants; do not add parent and child totals together. Group Summary covers general ledgers; Party Group Summary covers customer/supplier subledgers separately. Debit balances are positive and credit balances negative.</p>}{reportType==='Cash Flow'?<CashFlowView report={report} start={start} end={end}/>:reportType!=='Profit & Loss'&&<Table rows={reportRows}/>}{['Customer Ledger','Supplier Ledger'].includes(reportType)&&<p className="mt-3 text-sm">Open Ledgers to inspect a party’s dated sales/purchases, payments and running balance.</p>}</Card>}
-      {tab==='Inventory'&&<Card><h2 className="font-semibold">Inventory valuation</h2><p className="mt-2 text-sm">Record reconciled opening values or approved valuation corrections. Operational receipts/issues arrive through Posting Queue and do not change physical quantities a second time. Select the stock item; its exact ID and unit are filled automatically. No quantity conversion is performed. Backdated costs are blocked after later movements.</p><form className="mt-4 space-y-4" onSubmit={e=>{e.preventDefault();const id=command||crypto.randomUUID();setCommand(id);void run(async()=>{await api.post('/accounting/commands/',{...fields,kind,commandId:id,currency:boot.book!.currency,fx:'1'});setCommand('');},'Inventory value and accounting updated.');}}><fieldset disabled={!boot.canWrite||busy} className="space-y-4"><label className="text-sm">Valuation action<select className={input} value={['stock-receipt','stock-issue'].includes(kind)?kind:''} required onChange={e=>{changeKind(e.target.value);update('contra',e.target.value==='stock-receipt'?'3100':'5100');}}><option value="">Select action</option><option value="stock-receipt">Opening / valued receipt</option><option value="stock-issue">Valued issue</option></select></label><div className="grid gap-4 sm:grid-cols-3">{label('Document number','number')}{label('Date','date','date')}<FinanceValuationItem value={fields.item} inputClass={input} onChange={(item,unit)=>{setFields(p=>({...p,item,unit}));setCommand('');}}/>{label('Quantity','quantity','number')}{kind==='stock-receipt'&&label('Total receipt value','value','number')}{accountSelect('Contra account','contra',boot.accounts.filter(a=>(kind==='stock-receipt'?['3100','2300','1600']:['5100','1600','6100']).includes(a.code)))}</div><button className={button}>Post valuation</button></fieldset></form>{report&&<Table rows={report.inventory}/>}</Card>}
+      {tab==='Reports'&&report&&<Card><div className="mb-4 flex flex-wrap items-end gap-3"><label className="text-sm">Report<select className={input} value={reportType} onChange={e=>setReportType(e.target.value)}>{['Profit & Loss','Group Summary','Party Group Summary','Cost Category Summary','Cash Flow','Balance Sheet','Trial Balance','Customer Ledger','Supplier Ledger','Sales Report','Purchase Report','Expense Report','Cash & Bank','Inventory Valuation'].map(r=><option key={r}>{r}</option>)}</select></label>{reportType!=='Profit & Loss'&&<button className={button} onClick={()=>exportCsv(reportType,reportRows)}>Export report CSV</button>}</div>{reportType==='Profit & Loss'&&<FinanceProfitLoss onDelete={boot.canWrite && !busy ? deleteVoucher : undefined} documents={report.documents} start={start} end={end} refreshToken={report}/>}{reportType==='Balance Sheet'&&<FinanceGoldBalance company={boot.book.company} date={end} currency={boot.book.currency} accounts={report.balanceSheet.accounts} retained={report.balanceSheet.retainedEarnings} onLedger={code=>{setLedgerAccount(code);setParty('');setTab('Ledgers');}}/>}{['Group Summary','Party Group Summary'].includes(reportType)&&<p className="mb-3 text-sm text-gray-500">Parent groups include descendants; do not add parent and child totals together. Group Summary covers general ledgers; Party Group Summary covers customer/supplier subledgers separately. Debit balances are positive and credit balances negative.</p>}{reportType==='Cash Flow'?<CashFlowView report={report} start={start} end={end}/>:!['Profit & Loss','Balance Sheet'].includes(reportType)&&<Table rows={reportRows}/>}{['Customer Ledger','Supplier Ledger'].includes(reportType)&&<p className="mt-3 text-sm">Open Ledgers to inspect a party’s dated sales/purchases, payments and running balance.</p>}</Card>}
+      {tab==='Inventory'&&<Card><h2 className="font-semibold">Inventory valuation</h2><p className="mt-2 text-sm">Record reconciled opening values or approved valuation corrections. Operational receipts/issues arrive through Posting Queue and do not change physical quantities a second time. Select the stock item; its exact ID and unit are filled automatically. No quantity conversion is performed. Backdated costs are blocked after later movements.</p><form className="mt-4 space-y-4" onSubmit={e=>{e.preventDefault();const id=command||crypto.randomUUID();setCommand(id);void run(async()=>{await api.post('/accounting/commands/',{...fields,kind,commandId:id,currency:boot.book!.currency,fx:'1'});setCommand('');},'Inventory value and accounting updated.');}}><fieldset disabled={!boot.canWrite||busy} className="space-y-4"><label className="text-sm">Valuation action<select className={input} value={['stock-receipt','stock-issue'].includes(kind)?kind:''} required onChange={e=>{changeKind(e.target.value);update('contra',e.target.value==='stock-receipt'?'3100':'5100');}}><option value="">Select action</option><option value="stock-receipt">Opening / valued receipt</option><option value="stock-issue">Valued issue</option></select></label><div className="grid gap-4 sm:grid-cols-3">{label('Document number','number')}{label('Date','date','date')}<FinanceValuationItem value={fields.item} inputClass={input} onChange={(item,unit)=>{setFields(p=>({...p,item,unit}));setCommand('');}}/>{label('Quantity','quantity','number')}{kind==='stock-receipt'&&label('Total receipt value','value','number')}{accountSelect('Contra account','contra',boot.accounts.filter(a=>(kind==='stock-receipt'?['3100','2300','1600']:['5100','1600','6100']).includes(a.code.split(':').at(-1)??a.code)))}</div><button className={button}>Post valuation</button></fieldset></form>{report&&<Table rows={report.inventory}/>}</Card>}
       {tab==='Posting Queue'&&<Card>
         <h2 className="font-semibold">Operational records awaiting accounting</h2>
         <p className="mt-2 text-sm">Use the source invoice or other approved cost record when supplying a receipt value. Posting the value updates the accounts for the existing movement.</p>
@@ -572,7 +626,8 @@ export function AccountingPage() {
           return <div className="mt-4 space-y-3 rounded-lg border p-4" key={q.source}>
             <h3 className="font-semibold">{stockName||item||String(p.number??q.source)}</h3>
             <p className="text-sm text-gray-600">{[p.date,p.quantity,p.unit].filter(Boolean).join(' ')}</p>
-            <p className="text-sm text-red-700">{needsCost?'Enter the total receipt cost to post this stock receipt.':q.error}</p>
+            {needsCost&&<p className="text-sm text-gray-600">Enter the approved total cost for all {String(p.quantity)} {String(p.unit)} in {currency}. Use digits only.</p>}{(queueErrors[q.source]||q.error)&&<p role="alert" className="text-sm text-red-700">{queueErrors[q.source]||q.error}</p>}
+            {!!p.receiptCostSource&&<p className="text-sm text-gray-700">Recorded receipt cost: <strong>{currency} {money(String(p.value))}</strong> · {String(p.receiptCostSource)}</p>}
             <details className="text-xs"><summary>Source details</summary><p>{q.source}</p><pre className="overflow-auto">{JSON.stringify(p,null,2)}</pre></details>
             <div className="grid gap-3 sm:grid-cols-3">
               {needsCost&&<label className="text-sm">Total receipt cost ({currency})
@@ -589,7 +644,7 @@ export function AccountingPage() {
               </label>}
             </div>
             <button className={button} disabled={busy||!boot.canWrite||(needsCost&&!(Number(v.value)>0))||(foreign&&!(Number(v.fx||p.fx)>0))||(needsCustomer&&!v.party)}
-              onClick={()=>void run(()=>api.post('/accounting/posting-queue/',{source:q.source,...v,party:v.party?Number(v.party):undefined}),'Source posted to accounting.')}>Retry posting</button>
+              onClick={()=>{setQueueErrors(current=>({...current,[q.source]:''}));void run(async()=>{try{await api.post('/accounting/posting-queue/',{source:q.source,...v,party:v.party?Number(v.party):undefined});}catch(cause){setQueueErrors(current=>({...current,[q.source]:msg(cause)}));throw cause;}},'Source posted to accounting.');}}>Retry posting</button>
           </div>;
         })}
       </Card>}

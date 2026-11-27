@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowUpRight, Search, Users, ReceiptText } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 
@@ -6,8 +6,8 @@ type Row = Record<string,unknown>;
 export type CustomerProfit = { rows: Row[]; details: Row[]; unassignedIncome: string; unassignedCosts: string; unassignedNet: string; companyNetProfit: string };
 export type OrderCommitments = { asOf:string; sales:Row[]; purchases:Row[]; totals:Row[]; issues:string[]; basis:string };
 const money = (v:unknown) => Number(v??0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-export function FinanceTable({rows, columns}: {rows:Row[];columns:[string,string][]}) {
-  return <div className="finance-table-scroll"><table className="finance-table"><thead><tr>{columns.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{columns.map(([key])=><td key={key}>{String(r[key]??'—')}</td>)}</tr>)}</tbody></table>{!rows.length&&<div className="finance-empty"><ReceiptText size={26}/><p>No records for this selection.</p></div>}</div>;
+export function FinanceTable({rows, columns, actions}: {rows:Row[];columns:[string,string][];actions?:(row:Row)=>ReactNode}) {
+  return <div className="finance-table-scroll"><table className="finance-table"><thead><tr>{columns.map(([key,label])=><th key={key}>{label}</th>)}{actions&&<th scope="col">Actions</th>}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{columns.map(([key])=><td key={key}>{String(r[key]??'—')}</td>)}{actions&&<td className="whitespace-nowrap">{actions(r)}</td>}</tr>)}</tbody></table>{!rows.length&&<div className="finance-empty"><ReceiptText size={26}/><p>No records for this selection.</p></div>}</div>;
 }
 export function CustomerProfitability({data, costs, parties, currency, canWrite, busy, onAssign, onLedger, onExport}: {
   data?:CustomerProfit; costs:Row[];parties:{id:number;name:string;kind:string}[];currency:string;canWrite:boolean;busy:boolean;

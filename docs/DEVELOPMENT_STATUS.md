@@ -1,5 +1,63 @@
 # Development Status
 
+## Complete Reports & MIS catalogue — 25 November 2026
+
+Reports & MIS now opens a dashboard containing all 39 requested reports, grouped
+into Financial, Sales, Purchase, Inventory and Business analysis. Gross profit,
+Net profit and Cash flow analysis have separate views. Closing/period summaries
+carry exact voucher references, including earlier opening/comparison evidence;
+stock and order rows open their underlying transactions. Cash/Bank Books and
+General Ledger include opening, running and closing balances. ERP and tracked
+inventory order books include completed orders, with source labels preserved.
+
+71 backend tests passed; focused ledger/drill-down checks, frontend typecheck/build
+and Chromium checks passed. Browser coverage checks all 39 menu entries in five
+groups, summary-to-voucher navigation and mobile width. Screenshot:
+`output/accounting-mis-dashboard.png` (synthetic fixtures). Hosted deployment
+remains unverified. No new migration or operational-data write is required.
+
+## AccountERP accounting, stock and MIS expansion — 25 November 2026
+
+Implemented the supplied Tally-style blue/white gateway and statement layout,
+yellow selection, function-key rail, F2/F3/F4–F9 and Alt+G. Removed the shared
+green button styling only inside AccountERP. Added company selection/access,
+partial debit/credit notes, centres/budgets, interest/ageing, inventory workspace,
+supplier quotations/purchases and Reports & MIS with voucher drill-down.
+
+Typecheck/build and Chromium desktop/mobile checks passed. Backend validation:
+68 isolated SQLite tests passed; existing-database copy migration preserved all
+original document columns and journal rows exactly. Local schema is current;
+hosted deployment and PostgreSQL concurrency remain unverified. This is a custom
+implementation, not full TallyPrime parity. Tax jurisdiction remains unanswered;
+statutory filing, payroll and connected banking are not implemented.
+
+Detailed feature coverage, limits and validation are recorded in adjacent
+`Backend/accounting/README.md`. Synthetic layout screenshots are in local
+`frontend/output/accounting-gold-*.png`; they are not production data.
+
+## Payments to existing ledgers — 25 November 2026
+
+Payment voucher selection now includes all existing party and general ledgers.
+The adjacent Django backend supports either a party ID or `ledgerAccount`;
+general payments debit the selected account and credit the paying cash account.
+Customer payments debit receivables. Bill allocations remain supplier-only.
+Control accounts require their dedicated workflow/party selection. Local build,
+Django checks/drift checks and 57 accounting tests passed; deployment is unverified.
+
+Create voucher no longer offers Voucher type; manual submissions use the standard
+type for their voucher category (25 November 2026).
+
+## Voucher ledger selection — 25 November 2026
+
+Create voucher uses the shared searchable dropdown for existing customer/supplier
+ledgers from Finance Masters, including ledger group names. Selection retains the
+saved party ID and filters by voucher party type. Typed search text cannot be
+posted as a ledger; walk-in cash sales may still leave the customer blank.
+
+## Receipt posting queue — 25 November 2026
+
+Receipt cards display saved and retry errors beside their source, preserve entered costs on failure, and validate required positive receipt totals through the posting form. Approved source costs remain required; this change does not infer valuation or confirm live posting.
+
 ## Main branch merge repair — 18 November 2026
 
 Resolved committed merge markers in the shared API client, navigation, Accounting, Dashboard and documentation. Preserved AccountERP connections, Finance access navigation and the new API domain. TypeScript/production build, auth and mocked integration checks passed. Broader accounting SSR is blocked by its missing InventoryProvider fixture; Finance gateway preservation fails its older API-client hash. Live deployment remains unverified.
@@ -733,3 +791,16 @@ Frontend unit checks no longer depend on sibling checkouts. A separate explicit
 three-repository preservation command retains cross-system assertions. Production
 build and isolated static Finance demo build pass; the production Preview guard
 is unchanged. See finance-repository-validation.md and finance-protected-static-demo.md.
+
+
+2026-11-26: Inventory maintenance: AccountERP stock masters, items, price lists and unfulfilled orders now expose Edit/Delete controls backed by company-scoped writes. Main ERP Units supports name editing and deletion of unused units. Referenced records retain history; used ERP units can be deactivated. Changes are local, not deployed.
+
+Inventory UI verification: Edit/Delete now appear inside an Actions column on each editable inventory table, with readable column labels and no duplicate button lists. Production build/typecheck, 25 backend tests, inventory workflow checks, Django checks/migration drift and a synthetic browser check passed. Browser verified the Units Actions column, a single table, and Edit loading the update form. PostgreSQL concurrency was not tested.
+
+
+2026-11-26: Sales tab now contains a simple nine-field Sales Order form saved to AccountERP stock orders through /accounting/sales-orders/. The duplicate saved-order table was removed at user request; users review orders in AccountERP. Order entry creates demand only, without stock or revenue postings. Existing invoice/dispatch accounting remains separate. Backend tests verify shared visibility, permissions, duplicate rejection and no financial posting on order creation.
+`n2026-11-26: Main /sales now renders only the shared AccountERP sales-order entry form and does not mount the invoice snapshot provider, filters or duplicate reports. Return and credit-note subroutes remain separate.
+
+2026-11-26: Sales order item options include ERP finished goods alongside AccountERP stock products. Selecting an unlinked ERP item creates a source-linked AccountERP product/unit only when saving the order; no quantity, cost layer, stock movement or journal is copied. Linked source identities are reused and unit mismatches are rejected.
+
+2026-11-26: New Purchase Order now reuses the nine-field AccountERP order form, selecting canonical supplier ledgers and inventory items. /accounting/purchase-orders/ saves the same StockOrder(kind=purchase) records displayed in AccountERP. Existing ERP purchase-order permissions are enforced. Orders create demand only, with receipts and bills separate. Existing legacy POs and GRN detail routes are retained; new shared orders appear in the Purchase Orders list. No historic order migration or duplicate financial posting occurs.

@@ -11,3 +11,12 @@
   body:has(.sales-print-sheet) tr { break-inside: avoid; }
   body:has(.sales-print-sheet) .overflow-x-auto { overflow: visible; }
 }
+
+.sales-voucher-sheet { background: #f4fce9; border: 1px solid #83a7c1; color: #172b3b; }
+.sales-voucher-sheet>header { background: #2966a4; color: white; margin: -1rem -1rem 1rem; padding: 1rem; }
+.sales-voucher-sheet>header h2,.sales-voucher-sheet>header p,.sales-voucher-sheet>header button { color: white; }
+.sales-voucher-heading { display:flex; flex-wrap:wrap; gap:1rem; align-items:center; border-bottom:1px solid #a7b7a0; padding-bottom:1rem; }
+.sales-voucher-heading>strong { background:#2966a4; color:white; padding:.3rem 2rem; }
+.sales-voucher-sheet input,.sales-voucher-sheet select { border-radius:0; }
+.sales-voucher-sheet table thead tr,.sales-voucher-sheet table thead th { background:#e6f0d9; color:#172b3b; }
+@media(min-width:640px){.sales-voucher-sheet>header{margin:-1.5rem -1.5rem 1rem;}}

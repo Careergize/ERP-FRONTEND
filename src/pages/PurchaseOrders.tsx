@@ -1,3 +1,4 @@
+import { SalesOrderEntry } from './Sales/SalesOrderEntry';
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Plus, Search, Trash2 } from 'lucide-react';
@@ -41,6 +42,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 export function PurchaseOrders() {
   const { user } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
+  const [sharedOrders,setSharedOrders]=useState<{id:number;number:string;date:string;requiredDate:string;customer:string;item:string;quantity:string;unit:string;unitPrice:string;discount:string;currency:string}[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [canCreate, setCanCreate] = useState(false);
   const [error, setError] = useState('');
@@ -51,6 +53,7 @@ export function PurchaseOrders() {
     setLoading(true); setError('');
     try {
       const { data } = await api.get<{ results: Order[]; next: string | null; can_create: boolean }>(more && next ? next : '/purchase-orders/', { timeout: 15000 });
+      if(!more){const shared=await api.get('/accounting/purchase-orders/',{headers:{'X-Accounting-Company':'1'}});setSharedOrders(shared.data.orders);}
       setOrders(previous => more ? [...previous, ...data.results] : data.results);
       setNext(data.next); setCanCreate(data.can_create);
     } catch (cause) { setError(message(cause)); }
@@ -63,12 +66,18 @@ export function PurchaseOrders() {
     {demo ? <Card><p>Sign in with a Django account to enter and save purchase orders.</p></Card> : <>
       <Card><div className="flex flex-wrap items-center gap-3"><Search size={18} /><input aria-label="Search loaded purchase orders" className={`${input} max-w-md`} placeholder="Search loaded orders by number or supplier" value={query} onChange={event => setQuery(event.target.value)} /><button className="text-sm underline" disabled={loading} onClick={() => void load()}>Reload</button></div></Card>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
+      {sharedOrders.length>0&&<Card><h2 className="mb-3 font-semibold">AccountERP purchase orders</h2><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Order number','Order date','Required date','Supplier','Item','Ordered quantity','Unit price','Discount (%)','Currency'].map(label=><th className="p-2" key={label}>{label}</th>)}</tr></thead><tbody>{sharedOrders.filter(order=>`${order.number} ${order.customer} ${order.item}`.toLowerCase().includes(query.toLowerCase())).map(order=><tr key={order.id} className="border-t">{[order.number,order.date,order.requiredDate,order.customer,order.item,`${order.quantity} ${order.unit}`,order.unitPrice,order.discount,order.currency].map((value,i)=><td className="p-2" key={i}>{value}</td>)}</tr>)}</tbody></table></div></Card>}
       <Card><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-slate-500"><tr>{['PO number', 'Supplier', 'Order date', 'Expected delivery', 'Total before tax', 'Status'].map(label => <th className="p-3" key={label}>{label}</th>)}</tr></thead><tbody>{filtered.map(order => <tr className="border-b" key={order.id}><td className="p-3"><Link className="font-medium text-teal underline" to={`/purchase-orders/${order.id}`}>{order.number}</Link></td><td className="p-3">{order.supplier_name}</td><td className="p-3">{order.order_date}</td><td className="p-3">{order.delivery_date || '—'}</td><td className="p-3">{order.currency} {order.total}</td><td className="p-3 capitalize">{order.status.replaceAll('_', ' ')}</td></tr>)}</tbody></table></div>{loading ? <p role="status" className="p-4">Loading purchase orders…</p> : !error && filtered.length === 0 ? <p className="p-6 text-center text-slate-500">{query ? 'No matching loaded orders.' : 'No purchase orders yet.'}</p> : null}{next && <button className="mt-4 underline" disabled={loading} onClick={() => void load(true)}>Load more</button>}</Card>
     </>}
   </div>;
 }
 
 export function PurchaseOrderEditor() {
+  const {user}=useAuth();
+  return <div className="space-y-5"><Link className="text-sm underline" to="/purchase-orders">Back to Purchase Orders</Link><h1 className="text-2xl font-semibold text-navy">New Purchase Order</h1>{user&&!user.id.startsWith('demo-')?<SalesOrderEntry kind="purchase"/>:<Card>Sign in with a Django account to save purchase orders.</Card>}</div>;
+}
+
+export function LegacyPurchaseOrderEditor() {
   const { user } = useAuth();
   const { finishedProducts, finishedCategories, finishedMovements, finishedLoading, finishedError, reloadFinished } = useInventory();
   const navigate = useNavigate();

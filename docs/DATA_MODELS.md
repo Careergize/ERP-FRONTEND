@@ -1,5 +1,23 @@
 # Frontend Data Models
 
+MIS summary rows now expose `voucherIds` from the report-owning backend service.
+The UI uses these IDs for drill-down, including scoped voucher fetches outside
+the current period. IDs are excluded from visible columns and CSV. The report
+catalogue in `src/lib/financeReportCatalog.ts` defines all 39 requested views;
+stock evidence uses movement IDs/order links and retains item/unit identity.
+
+## AccountERP extension — 25 November 2026
+
+Company selection sends `X-Accounting-Company` on accounting API requests only.
+Book-scoped entities include groups, ledgers, parties, documents, cost centres,
+budgets, tracked stock masters/items/orders/entries/layers/prices and supplier
+quotations. Documents add due date, annual interest rate, original-note reference,
+cost centre, purchase-order link and salesperson. Stock entries keep immutable
+movement evidence and as-of layer snapshots. Shared Currency definitions are
+reference data. API surfaces: `companies`, `company-members`, `planning`,
+`outstanding`, `return-options`, `stock-workspace`, `purchase-workspace`, `mis`
+and scoped `vouchers/:id` under `/accounting/`.
+
 ## Finance demonstration read models — 6 November 2026
 
 `src/finance/types.ts` defines a preview-only FinanceSnapshot with monthly performance, fictional transactions, party outstanding snapshots and cash accounts. DEMO-prefixed IDs, illustrative integer UGX amounts, independently cloned in-memory data; no operational IDs or persistence. These are presentation read models, not a backend schema. See [preview architecture](finance-ui-preview.md).

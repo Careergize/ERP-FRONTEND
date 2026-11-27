@@ -108,14 +108,14 @@ button.sidebar-sign-out {
     flex-shrink: 0;
   }
 
-  :is(button, [role="button"], input[type="submit"], input[type="button"], input[type="reset"], a[class*="rounded"][class*="px-"][class*="py-"]) {
+  :is(button, [role="button"], input[type="submit"], input[type="button"], input[type="reset"], a[class*="rounded"][class*="px-"][class*="py-"]):not(:where(#finance-workspace *)) {
     background-color: #15803d !important;
     background-image: none !important;
     border-color: #15803d !important;
     color: #fff !important;
   }
 
-  :is(button, [role="button"], input[type="submit"], input[type="button"], input[type="reset"], a[class*="rounded"][class*="px-"][class*="py-"]):hover:not(:disabled):not([aria-disabled="true"]) {
+  :is(button, [role="button"], input[type="submit"], input[type="button"], input[type="reset"], a[class*="rounded"][class*="px-"][class*="py-"]):not(:where(#finance-workspace *)):hover:not(:disabled):not([aria-disabled="true"]) {
     background-color: #166534 !important;
     border-color: #166534 !important;
   }

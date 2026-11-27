@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 import {spawn} from 'node:child_process';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -15,9 +15,9 @@ const mocks={
  '@/context/SalesOrdersContext':`import {fixture} from '/__dispatch-fixture';const reloadOrders=async()=>{};export const useSalesOrders=()=>({orders:[fixture.order],loading:false,loadError:'',reloadOrders});`,
  '@/context/InventoryContext':`import {fixture} from '/__dispatch-fixture';export const useInventory=()=>({finishedProducts:[fixture.product],finishedLoading:false,finishedError:'',reloadFinished:async()=>{},ledger:fixture.ledger,previewDispatchBatch:()=>{},dispatchBatch:(orderId,entries)=>{window.__dispatch={orderId,entries};}});`,
  '@/lib/productionWorkflowApi':`export const workflowRequest=async()=>({customers:[],staff:[]});`,
- '@/lib/api':`export const api={get:async()=>{if(window.__failBalance)throw {response:{data:{detail:'Balance service unavailable'}}};return {data:{partyName:'Synthetic customer',balance:'125.50',reportingCurrency:'USD',asOf:'2026-10-31',pendingPostings:0,cashAccounts:[{code:'1100',name:'Cash'},{code:'1210',name:'Mobile money'}]}};}};`
+ '@/lib/api':`export const api={get:async()=>{if(window.__failBalance)throw {response:{data:{detail:'Balance service unavailable'}}};return {data:{partyName:'Synthetic customer',balance:'125.50',reportingCurrency:'USD',asOf:'2026-10-31',pendingPostings:0,salesAccounts:[{code:'4100',name:'Sales'},{code:'4310',name:'Packaging sales'}],cashAccounts:[{code:'1100',name:'Cash'},{code:'1210',name:'Mobile money'}]}};}};`
 };
-const server=await createServer({configFile:false,resolve:{alias:[...Object.keys(mocks).map(key=>({find:key,replacement:'\0dispatch-mock:'+key})),{find:'@',replacement:fileURLToPath(new URL('../src',import.meta.url))}]},optimizeDeps:{include:['react','react-dom/client','react-router-dom','lucide-react']},server:{host:'127.0.0.1',port:0,hmr:false},plugins:[react(),{
+const server=await createServer({configFile:false,resolve:{alias:[...Object.keys(mocks).map(key=>({find:key,replacement:'\0dispatch-mock:'+key})),{find:'@',replacement:fileURLToPath(new URL('../src',import.meta.url))}]},optimizeDeps:{entries:[],include:['react','react-dom/client','react-router-dom','lucide-react']},server:{host:'127.0.0.1',port:0,hmr:false},plugins:[react(),{
  name:'dispatch-sale-fixtures',enforce:'pre',
  resolveId(id){if(id.startsWith('\0dispatch-mock:'))return id;if(id in mocks)return '\0dispatch-mock:'+id;if(id==='/__dispatch-entry.tsx'||id==='/__dispatch-fixture')return '\0'+id;},
  load(id){
@@ -50,16 +50,17 @@ try{
   assert.equal(await evaluate(`document.querySelector('input[aria-label="Rate 1"]').readOnly`),true);
   await field('Sale payment',kind);await field('Customer billing address','Synthetic billing');await field('Delivery challan','CH-TEST');
   if(kind==='cash')await field('Receive into','1210');
-  await click('Confirm Dispatch, Invoice & Payment');await wait(`window.__recorded===true`);
+  await field('Sales ledger','4310');await mkdir('output',{recursive:true});await writeFile('output/dashboard-sales-voucher.png',Buffer.from((await cdp('Page.captureScreenshot',{captureBeyondViewport:true})).data,'base64'));
+  await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65});await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65});await wait(`window.__recorded===true`);
   const posted=await evaluate(`window.__dispatch.entries[0].draft.sale.payment`);
-  assert.equal(posted.kind,kind);assert.equal(posted.fx,'1');assert.equal(posted.billingAddress,'Synthetic billing');
+  assert.equal(posted.salesLedger,'4310');assert.equal(posted.kind,kind);assert.equal(posted.fx,'1');assert.equal(posted.billingAddress,'Synthetic billing');
   if(kind==='cash')assert.equal(posted.cashAccount,'1210');else assert.equal(posted.cashAccount,undefined);
   assert.equal(await evaluate(`window.__refreshed`),'invoices');
  }
  await cdp('Page.navigate',{url});await wait(`document.body?.innerText.includes('Sale source')`);
  await evaluate(`window.__failBalance=true`);await field('Sale source','existing');await field('Sales Order','wf-order-1');
  await wait(`document.body?.innerText.includes('Balance service unavailable')`);
- assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Confirm Dispatch, Invoice & Payment').disabled`),true);
+ assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Accept sale - Ctrl + A').disabled`),true);
  assert.equal(await evaluate(`!!window.__dispatch`),false);
  console.log('PASS: Chromium approved-order dispatch displays ledger balance, locks rates, submits cash/mobile-money and credit choices, refreshes invoices, and blocks submission on balance-load failure. Synthetic context fixtures only; backend accounting is tested separately.');
 }finally{

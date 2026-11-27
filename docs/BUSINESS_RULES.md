@@ -1,5 +1,34 @@
 # Business Rules
 
+MIS drill-down must use the contributing record IDs rather than all period
+vouchers. Opening and closing balances may link earlier vouchers; comparative
+reports may link both periods. Internal cash transfers do not become cash-flow
+inflow/outflow. Equal customer or supplier names do not merge distinct ledgers.
+Register currencies remain separate; summary sales and dashboard profit use the
+company reporting currency. Order books retain source labels and do not reserve
+or deduct physical stock.
+
+## Company, returns, inventory and reporting — 25 November 2026
+
+Accounting requests select a company explicitly. Existing ERP sources remain in
+company 1; other companies cannot capture or import its operational data. New
+tracked stock has its own reconciled opening workflow and does not duplicate old
+physical records automatically. Stock transfers/job work retain ownership and
+valuation. FIFO/average layers reconcile with GL; adjustments require reasons;
+negative stock and invalid backdating are blocked. Freight allocation requires an
+unconsumed receipt. Notes cap original quantities and preserve prices/tax/FX.
+Interest is calculated using dated unpaid principal and actual/365; it is not
+auto-posted. Budgets/centres use actual posted journals. Ratios require explicit
+current-asset/liability classification. Source currencies are not summed together.
+
+## Payment ledger selection — 25 November 2026
+
+Manual Payment vouchers may select customer, supplier or general ledgers.
+Debit the selected general ledger (or the party's control account) and credit
+the paying cash/bank ledger. Only supplier payments support bill allocation;
+general and customer payments are not supplier advances. Direct control-account
+payments and payments to the same cash account are rejected.
+
 ## Finance UI preview — 6 November 2026
 
 Finance demonstration requires a development build, explicit preview flag and explicit entry. It grants no entitlement and changes no live availability/posting flags. All amounts/statuses are fictional and labeled Demo Data. No posting, approval, activation, email or financial export is available. Preview state is discarded on reset, exit or refresh. Operational dispatch-only inventory deduction and existing Django accounting are unchanged.
@@ -467,3 +496,13 @@ Reconciliation uses the report bank ledger for 1–6 November 2026. Same-bank, e
 ## Finance Preview Batch 6 — 6 November 2026
 
 Dashboard and customer/supplier baseline summaries reconcile to the fictional ledger as of 2026-11-06. Dashboard expenses include cost of sales plus operating expenses; compare equal date scopes (default six-month Dashboard vs default six-day report differ). Reference snapshots are distinct from unposted local drafts. Scenario currency/company/credit-term edits do not retarget/revalue the immutable ledger. The UGX 400 bank difference and statement -100 / ledger -500 exceptions are intentional and stay unresolved. Global simulated loading/empty/error states apply across all routes. Every sidebar destination is unique; Dashboard section anchors remain inside the Dashboard. Native drawers additionally contain Tab/Shift+Tab focus and restore the trigger on dismissal. No posting, approval, activation, bank sync or export is enabled.
+
+
+2026-11-26: Inventory deletion removes unused masters/items/prices/unfulfilled orders only. Referenced masters and posted stock history cannot be hard deleted. Posted items retain identity, units, tracking and valuation, while group/category/reorder remain editable. Stock master parent cycles are rejected. ERP unit codes remain immutable and units used by documents or inventory must be deactivated instead of deleted.
+
+
+2026-11-26: Sales tab now contains a simple nine-field Sales Order form saved to AccountERP stock orders through /accounting/sales-orders/. The duplicate saved-order table was removed at user request; users review orders in AccountERP. Order entry creates demand only, without stock or revenue postings. Existing invoice/dispatch accounting remains separate. Backend tests verify shared visibility, permissions, duplicate rejection and no financial posting on order creation.
+
+2026-11-26: Sales order item options include ERP finished goods alongside AccountERP stock products. Selecting an unlinked ERP item creates a source-linked AccountERP product/unit only when saving the order; no quantity, cost layer, stock movement or journal is copied. Linked source identities are reused and unit mismatches are rejected.
+
+2026-11-26: New Purchase Order now reuses the nine-field AccountERP order form, selecting canonical supplier ledgers and inventory items. /accounting/purchase-orders/ saves the same StockOrder(kind=purchase) records displayed in AccountERP. Existing ERP purchase-order permissions are enforced. Orders create demand only, with receipts and bills separate. Existing legacy POs and GRN detail routes are retained; new shared orders appear in the Purchase Orders list. No historic order migration or duplicate financial posting occurs.

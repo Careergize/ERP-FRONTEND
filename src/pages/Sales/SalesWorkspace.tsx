@@ -1,5 +1,4 @@
-import { ArrowUpFromLine } from 'lucide-react';
-import { StockOutSaleModal } from './StockOutSaleModal';
+import { SalesOrderEntry } from './SalesOrderEntry';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useOutletContext, useLocation } from 'react-router-dom';
 import { loadCustomers, customerError } from '@/lib/customersApi';
@@ -14,11 +13,16 @@ import { SalesTabs } from './SalesTabs';
 export const SALES_BUTTON='rounded-card border border-gray-200 bg-white px-4 py-2 text-sm font-medium disabled:opacity-50';
 const amount=(n:number)=>n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 interface FilterContext { filters:SalesFilters;rows:SalesLedgerRow[];currency:string;documentStatus:string;setDocumentStatus:(value:string)=>void }
-export function SalesLayout(){const {user}=useAuth();const {pathname}=useLocation();if(!user||!SALES_VIEW_ROLES.includes(user.role))return <Navigate to="/" replace/>;if(SALES_QC_ROLES.includes(user.role)&&pathname!=='/sales/returns')return <Navigate to="/sales/returns" replace/>;return <SalesManagementProvider key={user.id}><SalesFrame/></SalesManagementProvider>;}
+export function SalesLayout(){
+  const {user}=useAuth();const {pathname}=useLocation();
+  if(!user||!SALES_VIEW_ROLES.includes(user.role))return <Navigate to="/" replace/>;
+  if(SALES_QC_ROLES.includes(user.role)&&pathname!=='/sales/returns')return <Navigate to="/sales/returns" replace/>;
+  if(pathname.replace(/\/$/,'')==='/sales')return <div className="space-y-5"><header><h1 className="text-2xl font-semibold text-navy">Sales</h1></header>{['admin','receptionist'].includes(user.role)&&!user.id.startsWith('demo-')?<SalesOrderEntry/>:<Card>Review sales orders, invoices and reports in AccountERP. Sales order entry requires an authorised sales account.</Card>}</div>;
+  return <SalesManagementProvider key={user.id}><SalesFrame/></SalesManagementProvider>;
+}
+
 function SalesFrame(){
   const store=useSalesManagement();const {user}=useAuth();const {pathname}=useLocation();
-  const [salesOut,setSalesOut]=useState(false),[dispatchNotice,setDispatchNotice]=useState('');
-  const canDispatch=['admin','receptionist'].includes(user?.role??'')&&!user?.id.startsWith('demo-');
   const [masterCustomers,setMasterCustomers]=useState<{key:string;name:string}[]>([]);
   const [customerLoadError,setCustomerLoadError]=useState('');
   const [customerRevision,setCustomerRevision]=useState(0);
@@ -41,12 +45,9 @@ function SalesFrame(){
   const invalidRange=!!filters.from&&!!filters.to&&filters.from>filters.to;
   return <div className="space-y-5">
     <header><h1 className="text-2xl font-semibold text-navy">Sales Management</h1><p className="text-sm text-gray-500">Customer sales, return previews and credit-note previews</p></header>
-    {canDispatch&&<Card><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-navy">Sales dispatch · Stock OUT</h2><p className="mt-1 text-sm text-gray-600">Dispatch an approved Sales Order, view the customer ledger balance, and choose cash or credit. Confirmation saves Stock OUT, the invoice and any cash receipt.</p></div><button type="button" className="flex items-center gap-2 rounded-card bg-navy px-4 py-2 text-sm text-white disabled:opacity-50" disabled={store.source!=='saved'} onClick={()=>setSalesOut(true)}><ArrowUpFromLine size={18} aria-hidden="true"/>Stock OUT</button></div>{store.source==='demo'&&<p className="mt-2 text-sm text-gray-500">Choose Saved invoice snapshots to dispatch real orders.</p>}</Card>}
-    {salesOut&&canDispatch&&<StockOutSaleModal onClose={()=>setSalesOut(false)} onRecorded={order=>{setDispatchNotice(`Dispatch saved for ${order.orderNumber}. Stock, customer invoice and payment treatment updated.`);store.refresh();}}/>}
-    {dispatchNotice&&<p role="status" className="rounded-card bg-emerald-50 p-3 text-sm text-emerald-900">{dispatchNotice}</p>}
     <SalesTabs role={user?.role}/>
     <label className="block max-w-sm text-sm">Data source<select className={ENTRY_INPUT} value={store.source} onChange={e=>store.setSource(e.target.value as 'saved'|'demo')}><option value="saved">Saved invoice snapshots</option><option value="demo">Explicit example workspace</option></select></label>
-    <div role="note" className="rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>{store.source==='demo'?'Example data — not business transactions.':'Read-only saved invoice snapshots.'}</strong> All new returns, inspections, credit notes and approvals are frontend previews. Saved-invoice previews are lost when leaving this workspace. Explicit examples remain in this tab’s memory so a different signed-in profile can review them; a refresh clears them. Return and credit-note previews do not save to the server, restock inventory or post accounting. The separate Sales dispatch action above saves real transactions. Creators, editors and submitters cannot review their own documents, including Admins. UI roles are preview controls, not server authorization.</div>
+    <div role="note" className="rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>{store.source==='demo'?'Example data — not business transactions.':'Read-only saved invoice snapshots.'}</strong> All new returns, inspections, credit notes and approvals are frontend previews. Saved-invoice previews are lost when leaving this workspace. Explicit examples remain in this tab’s memory so a different signed-in profile can review them; a refresh clears them. Return and credit-note previews do not save to the server, restock inventory or post accounting. The Sales Orders form above saves orders shared with AccountERP. Creators, editors and submitters cannot review their own documents, including Admins. UI roles are preview controls, not server authorization.</div>
     {store.notice&&<p role="status" className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{store.notice}</p>}
     {store.source==='saved'&&<p className="text-sm text-gray-600">Existing invoice records have no authoritative issuance/payment status; shown as “Recorded”. Unlinked customer identities remain invoice-specific to avoid merging different customers by name. <button className={SALES_BUTTON} onClick={store.refresh} disabled={store.loading}>Refresh invoice snapshots</button></p>}
     {store.loading?<p role="status">Loading existing invoice records…</p>:store.error?<Card><p role="alert" className="text-red-700">{store.error}</p><button className={SALES_BUTTON} onClick={store.refresh}>Retry invoice read</button></Card>:<>
